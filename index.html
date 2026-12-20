@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="1ぎょうクイズ">
-<title>さんすう×こくご 1ぎょうクイズ！</title>
+<meta name="apple-mobile-web-app-title" content="まいにちもんだい">
+<link rel="apple-touch-icon" href="icon.png">
+<title>まいにちもんだい（さんすう×こくご 1ぎょうクイズ）</title>
 <style>
   :root {
     --bg1: #ffeef6;
@@ -160,14 +161,24 @@
   }
   .hero-title {
     text-align: center;
-    font-size: 26px;
+    font-size: 32px;
     font-weight: 900;
-    margin: 0 0 6px;
+    margin: 0 0 4px;
     line-height: 1.25;
   }
-  .hero-title .c1 { color: #369ee8; }
+  .hero-title .c1 { color: #ff5d9e; }
   .hero-title .c2 { color: #ffad28; }
-  .hero-title .c3 { color: #ff5d9e; }
+  .hero-title .c3 { color: #369ee8; }
+  .hero-subtag {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 800;
+    color: #6b52a3;
+    background: #eedfff;
+    padding: 2px 10px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+  }
   .hero-sub {
     text-align: center;
     font-size: 12px;
@@ -287,7 +298,6 @@
     font-weight: 900;
     opacity: 0.9;
   }
-  /* 大きな花丸スタンプ */
   .hanamaru-stamp {
     position: absolute;
     right: 6px;
@@ -596,13 +606,11 @@
       </div>
     </div>
 
-    <div class="card">
-      <div style="text-align:center;">
-        <div class="hero-badge">✨ さんすう と こくご が まざって でるよ！ ✨</div>
-      </div>
+    <div class="card" style="text-align:center;">
+      <div class="hero-badge">✨ さんすう と こくご が まざって でるよ！ ✨</div>
+      <div style="margin-top:4px;"><span class="hero-subtag">さんすう × こくご 1ぎょうクイズ</span></div>
       <h1 class="hero-title">
-        <span class="c1">さんすう</span><span class="c2">×</span><span class="c3">こくご</span><br>
-        1ぎょうクイズ！
+        <span class="c1">まいにち</span><span class="c2">もんだい</span>
       </h1>
       <p id="heroSub" class="hero-sub">8さいモード：ぜんぶで 480もん！（5さいむけとは べつだよ♪）</p>
 
@@ -617,7 +625,7 @@
     </div>
 
     <div class="footer">
-      <span id="footerInfo">ぜん960もん・けいりょうばん</span>
+      <span id="footerInfo">ぜん960もん・まいにちもんだい</span>
       <button class="gear-btn" onclick="openSettings()">⚙️ 設定</button>
     </div>
   </div>
@@ -716,7 +724,6 @@
     { id: 5, cls: 'lv5', icon: '🔥', count: 140, label: 'マスター', title: 'ひらめき！ ぜんぶまぜ クイズ', desc: 'あわてず さいごまで よんで こたえよう！' }
   ];
 
-  // 軽量な大きな花丸SVG
   const HANAMARU_SVG = `
     <svg class="hanamaru-stamp" viewBox="0 0 100 100" aria-hidden="true">
       <circle cx="50" cy="50" r="44" fill="rgba(255,255,255,0.88)" stroke="#ff3b6b" stroke-width="5"/>
@@ -748,7 +755,6 @@
   let answered = false;
   let selectedDateKey = null;
 
-  // Audio (safe lazy init)
   let audioCtx = null;
   let bgmTimer = null;
   let bgmStep = 0;
@@ -913,7 +919,7 @@
       (i) => { const a1=animals[i%12], a2=animals[(i+3)%12], c1=colors[i%6]; return ['hat_who', `${a1}と ${a2}の うち、${c1}い ぼうしは ${a1}です。${c1}い ぼうしは だれ？`, a1, [a1, a2, 'りょうほう', 'どちらもなし']]; },
       (i) => { const n1=names[i%16], a1=animals[i%12], f1=foods[i%12]; return ['not_lose', `「${n1}が かったら ${a1}の シール、まけたら ${f1}」で、${n1}は まけませんでした。もらうのは？`, `${a1}の シール`, [`${a1}の シール`, f1, 'りょうほう', 'もらえない']]; },
       (i) => { const f1=foods[i%12], f2=foods[(i+5)%12]; return ['ref_this', `${f1}を かいました。それを れいぞうこに いれました。「それ」は なあに？`, f1, [f1, f2, 'れいぞうこ', 'おかね']]; },
-      (i) => { const n1=names[i%16], n2=names[(i+5)%16]; return ['heavy_who', `${n1}のかばんより ${n2}のかばんの ほうが おもいです。かるいのは だれのかばん？`, `${n1}のかばん`, [`${n1}のかばん`, `${n2}のかばん`, 'おなじ', 'ふたつとも']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+5)%16]; return ['heavy_who', `${n1}のかばんより ${n2}のかばんの ほうが お重いです。かるいのは だれのかばん？`, `${n1}のかばん`, [`${n1}のかばん`, `${n2}のかばん`, 'おなじ', 'ふたつとも']]; },
       (i) => { const n1=names[i%16], n2=names[(i+2)%16]; return ['early_who', `${n1}は ${n2}より はやく ねました。おそくまで おきていたのは だれ？`, n2, [n1, n2, 'おなじ', 'ふたりとも']]; },
       (i) => { const n1=names[i%16], g1=goods[i%8]; return ['lend_who', `${n1}が ともだちに ${g1}を かしました。いま ${g1}を もっているのは だれ？`, 'ともだち', [n1, 'ともだち', 'だれでもない', 'せんせい']]; }
     ];
