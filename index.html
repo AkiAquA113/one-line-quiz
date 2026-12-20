@@ -425,6 +425,17 @@
     color: var(--muted);
     margin: 0 0 8px;
   }
+  .cal-msg {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 800;
+    color: #c92a2a;
+    background: #fff0f6;
+    border: 1px solid #ffa8c5;
+    border-radius: 10px;
+    padding: 6px 10px;
+    margin-top: 10px;
+  }
   .cal-grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -448,15 +459,14 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    cursor: pointer;
     border: 1px solid transparent;
-  }
-  .cal-day:active {
-    background: #ede4f7;
+    color: var(--muted);
   }
   .cal-day.today {
     outline: 2px solid var(--pink);
     background: #fff0f6;
+    color: var(--text);
+    cursor: pointer;
   }
   .cal-sticker {
     font-size: 18px;
@@ -622,8 +632,9 @@
         <div class="stat-box">ごうけい<strong id="stTotalPts">0</strong>てん</div>
         <div class="stat-box">れんぞく<strong id="stStreak">0</strong>にち</div>
       </div>
-      <p class="cal-hint">ひづけを タップすると シールを はれるよ！</p>
+      <p class="cal-hint">きょうの ひづけを タップすると シールを はれるよ！</p>
       <div id="calGrid" class="cal-grid"></div>
+      <div id="calMsg" class="cal-msg hidden"></div>
       <button class="sub-btn" style="margin-top:14px;" onclick="goHome()">← もどる</button>
     </div>
   </div>
@@ -632,7 +643,7 @@
 <!-- STICKER MODAL -->
 <div id="stickerModal" class="modal-bg hidden">
   <div class="modal">
-    <h3 id="stickerModalTitle">シールを えらぼう！</h3>
+    <h3 id="stickerModalTitle">きょうの シールを えらぼう！</h3>
     <div id="stickerGrid" class="sticker-grid"></div>
     <button class="danger-btn" style="background:#ffa8c5;color:#7a1c3b;" onclick="applySticker('')">シールを はがす</button>
     <button class="sub-btn" onclick="closeStickerModal()">とじる</button>
@@ -807,20 +818,29 @@
     return Object.keys(profile.days).reduce((acc, k) => acc + (k.startsWith(prefix) ? (profile.days[k].pts || 0) : 0), 0);
   }
 
-  // Unique & logically valid pool generator (480 per age = 960 total, zero duplicate question texts)
+  // Strictly realistic, diverse, non-repetitive pool generator (480 per age = 960 total)
+  // Each question pattern key is capped at 3 uses per level to avoid name-swap duplicates.
   function buildLevelPool(age, level) {
     const meta = LEVEL_META.find(l => l.id === level);
     const target = meta.count;
     const pool = [];
     const seenQ = new Set();
+    const patternCount = {};
+    const MAX_PER_PATTERN = 3;
 
     const names = ['あおい','ひなた','りく','めい','そら','ゆい','はると','さくら','みなと','こはる','れん','ほのか','あやね','けんた','ゆめ','たくみ'];
-    const items = ['りんご','みかん','いちご','ばなな','メロン','ぶどう','あめ','クッキー','ケーキ','えんぴつ','ノート','シール','けしごむ','カード'];
+    // 食べ物と文房具などを完全に分離
+    const foods = ['りんご','みかん','いちご','ばなな','メロン','ぶどう','あめ','クッキー','ケーキ','おにぎり','パン','プリン'];
+    const drinks = ['ジュース','ぎゅうにゅう','おちゃ','ココア','りんごジュース'];
+    const goods = ['えんぴつ','ノート','シール','けしごむ','カード','クレヨン','はさみ','じょうぎ'];
     const animals = ['うさぎ','ねこ','いぬ','パンダ','くま','ペンギン','きりん','ぞう','コアラ','りす','かえる','ひよこ'];
     const colors = ['あか','あお','きいろ','みどり','ピンク','むらさき'];
+    const places = ['こうえん','としょかん','がっこう','スーパー','えき','ゆうえんち'];
 
-    function addQ(type, q, ans, choices) {
+    function addQ(patternKey, type, q, ans, choices, bypassCap = false) {
       if (seenQ.has(q)) return false;
+      const cur = patternCount[patternKey] || 0;
+      if (!bypassCap && cur >= MAX_PER_PATTERN) return false;
       const uniqChoices = [];
       const cSet = new Set();
       for (const c of choices) {
@@ -829,132 +849,112 @@
       }
       if (!cSet.has(String(ans))) uniqChoices[0] = String(ans);
       seenQ.add(q);
+      patternCount[patternKey] = cur + 1;
       const id = `${age}-${level}-${pool.length}`;
       pool.push({ id, type, q, ans: String(ans), choices: shuffle(uniqChoices) });
       return true;
     }
 
+    const jpTemplates8 = [
+      (i) => { const n1=names[i%16], n2=names[(i+3)%16], f=foods[i%12]; return ['eat_who', `${n1}は ${f}を たべました。たべたのは だれ？`, n1, [n1, n2, f, 'だれでもない']]; },
+      (i) => { const n1=names[i%16], f=foods[i%12], f2=foods[(i+4)%12]; return ['eat_what', `${n1}は ${f}を たべました。たべたものは なあに？`, f, [f, f2, n1, 'おちゃ']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+5)%16], g=goods[i%8]; return ['buy_who', `${n1}ではなく、${n2}が ${g}を かいました。かったのは だれ？`, n2, [n1, n2, 'ふたりとも', 'どちらもなし']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+2)%16], d=drinks[i%5]; return ['drink_who', `${n1}は ${d}を のみました。のんだのは だれ？`, n1, [n1, n2, d, 'みんな']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+4)%16]; return ['slow_who', `${n1}より ${n2}の ほうが はやく はしりました。おそかったのは だれ？`, n1, [n1, n2, 'おなじ', 'ふたりとも']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+6)%16]; return ['fast_who', `${n1}より ${n2}の ほうが はやく はしりました。はやかったのは だれ？`, n2, [n1, n2, 'おなじ', 'ふたりとも']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+1)%16]; return ['fast_yn_n', `${n1}より ${n2}の ほうが はやく はしりました。${n1}は ${n2}より はやいですか？`, 'いいえ', ['はい', 'いいえ']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+7)%16]; return ['fast_yn_y', `${n1}は ${n2}より はやく はしりました。${n1}は ${n2}より はやいですか？`, 'はい', ['はい', 'いいえ']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+3)%16]; return ['tall_who', `${n1}は ${n2}より せが たかいです。せが ひくいのは だれ？`, n2, [n1, n2, 'おなじ', 'ふたりとも']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+4)%16]; return ['tall_yn', `${n1}は ${n2}より せが たかいです。${n2}は ${n1}より たかいですか？`, 'いいえ', ['はい', 'いいえ']]; },
+      (i) => { const f1=foods[i%12], f2=foods[(i+3)%12], f3=foods[(i+6)%12]; return ['elim_food', `「${f1}・${f2}・${f3}」から えらびました。${f1}では なく、${f2}でも ない。えらんだのは どれ？`, f3, [f1, f2, f3, 'ぜんぶ']]; },
+      (i) => { const g1=goods[i%8], g2=goods[(i+2)%8], g3=goods[(i+5)%8]; return ['elim_good', `「${g1}・${g2}・${g3}」から 1つ かりました。${g1}では なく、${g2}でも ない。かりたのは どれ？`, g3, [g1, g2, g3, 'ぜんぶ']]; },
+      (i) => { const n1=names[i%16], g1=goods[i%8], g2=goods[(i+3)%8]; return ['have_only', `${n1}は ${g1}を もって おらず、${g2}だけ もって います。もって いるのは？`, g2, [g2, g1, 'りょうほう', 'どちらもなし']]; },
+      (i) => { const n1=names[i%16], p1=places[i%6], p2=places[(i+2)%6]; return ['go_where', `${n1}は ${p1}へは いかず、${p2}へ いきました。いったところは？`, p2, [p2, p1, 'りょうほう', 'どこにもいかない']]; },
+      (i) => { const a1=animals[i%12], a2=animals[(i+3)%12], c1=colors[i%6]; return ['hat_who', `${a1}と ${a2}の うち、${c1}い ぼうしは ${a1}です。${c1}い ぼうしは だれ？`, a1, [a1, a2, 'りょうほう', 'どちらもなし']]; },
+      (i) => { const n1=names[i%16], a1=animals[i%12], f1=foods[i%12]; return ['not_lose', `「${n1}が かったら ${a1}の シール、まけたら ${f1}」で、${n1}は まけませんでした。もらうのは？`, `${a1}の シール`, [`${a1}の シール`, f1, 'りょうほう', 'もらえない']]; },
+      (i) => { const f1=foods[i%12], f2=foods[(i+5)%12]; return ['ref_this', `${f1}を かいました。それを れいぞうこに いれました。「それ」は なあに？`, f1, [f1, f2, 'れいぞうこ', 'おかね']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+5)%16]; return ['heavy_who', `${n1}のかばんより ${n2}のかばんの ほうが おもいです。かるいのは だれのかばん？`, `${n1}のかばん`, [`${n1}のかばん`, `${n2}のかばん`, 'おなじ', 'ふたつとも']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+2)%16]; return ['early_who', `${n1}は ${n2}より はやく ねました。おそくまで おきていたのは だれ？`, n2, [n1, n2, 'おなじ', 'ふたりとも']]; },
+      (i) => { const n1=names[i%16], g1=goods[i%8]; return ['lend_who', `${n1}が ともだちに ${g1}を かしました。いま ${g1}を もっているのは だれ？`, 'ともだち', [n1, 'ともだち', 'だれでもない', 'せんせい']]; }
+    ];
+
+    const jpTemplates5 = [
+      (i) => { const n1=names[i%16], n2=names[(i+3)%16], f=foods[i%12]; return ['eat_who5', `${n1}は ${f}を たべました。たべたのは だれ？`, n1, [n1, n2, f]]; },
+      (i) => { const f=foods[i%12], f2=foods[(i+4)%12]; return ['first_ch_f', `「${f}」の さいしょの もじは なあに？`, f[0], [f[0], f2[0], 'ん', 'お']]; },
+      (i) => { const a=animals[i%12], a2=animals[(i+5)%12]; return ['first_ch_a', `「${a}」の さいしょの もじは なあに？`, a[0], [a[0], a2[0], 'ん', 'う']]; },
+      (i) => { const f1=foods[i%12], f2=foods[(i+3)%12], f3=foods[(i+6)%12]; return ['elim5', `「${f1}・${f2}・${f3}」から えらんだよ。${f1}でも ${f2}でも ない。どれ？`, f3, [f1, f2, f3]]; },
+      (i) => { const n1=names[i%16], a1=animals[i%12], a2=animals[(i+4)%12]; return ['like_a', `${n1}は ${a1}が すきです。すきな どうぶつは？`, a1, [a1, a2, n1]]; },
+      (i) => { const n1=names[i%16], n2=names[(i+2)%16]; return ['tall5', `${n1}は ${n2}より おおきいです。ちいさいのは だれ？`, n2, [n1, n2, 'おなじ']]; },
+      (i) => { const n1=names[i%16], n2=names[(i+3)%16]; return ['fast5', `${n1}は ${n2}より はやいです。はやいのは だれ？`, n1, [n1, n2, 'おなじ']]; },
+      (i) => { const n1=names[i%16], g1=goods[i%8], g2=goods[(i+3)%8]; return ['not_pick5', `${n1}は ${g1}では なく、${g2}を えらびました。えらんだのは？`, g2, [g2, g1, n1]]; },
+      (i) => { const n1=names[i%16], d1=drinks[i%5], d2=drinks[(i+2)%5]; return ['drink5', `${n1}は ${d1}を のみました。のんだのは なあに？`, d1, [d1, d2, n1]]; },
+      (i) => { const a1=animals[i%12], a2=animals[(i+2)%12], c1=colors[i%6]; return ['hat5', `${a1}と ${a2}の うち、${c1}い ぼうしは ${a1}です。${c1}い ぼうしは だれ？`, a1, [a1, a2, 'なし']]; },
+      (i) => { const n1=names[i%16], p1=places[i%6], p2=places[(i+2)%6]; return ['go5', `${n1}は ${p1}に いきました。いったところは どこ？`, p1, [p1, p2, n1]]; },
+      (i) => { const f1=foods[i%12], f2=foods[(i+2)%12]; return ['last_ch', `「${f1}」の さいごの もじは なあに？`, f1[f1.length-1], [f1[f1.length-1], f2[f2.length-1], 'あ', 'ん']]; }
+    ];
+
+    const jpList = age === '8' ? jpTemplates8 : jpTemplates5;
+
     let seed = 0;
-    while (pool.length < target && seed < 5000) {
+    while (pool.length < target && seed < 6000) {
       const i = seed++;
       const wantMath = (pool.length % 2 === 0);
-      const n1 = names[i % names.length];
-      const n2 = names[(i + 1 + (Math.floor(i / names.length) % (names.length - 1))) % names.length];
-      const it1 = items[i % items.length];
-      const it2 = items[(i + 3) % items.length];
-      const it3 = items[(i + 6) % items.length];
-      const an1 = animals[i % animals.length];
-      const an2 = animals[(i + 2) % animals.length];
-      const col1 = colors[i % colors.length];
-      const col2 = colors[(i + 2) % colors.length];
-
-      if (age === '8') {
-        if (wantMath) {
-          if (level === 1) {
-            const a = 2 + (i % 8);
-            const b = 2 + (Math.floor(i / 8) % 8);
-            addQ('math', `${a}×${b} は いくつ？`, a * b, makeNumChoices(a * b, 4));
-          } else if (level === 2) {
-            const a = 2 + (i % 8);
-            const b = 2 + (Math.floor(i / 8) % 8);
-            const ans = a * b;
-            addQ('math', `${it1}が ${a}こはいった ふくろが ${b}つ。ぜんぶで いくつ？`, `${ans}こ`, makeUnitChoices(ans, 'こ'));
-          } else if (level === 3) {
-            const a = 2 + (i % 7);
-            const b = 2 + (Math.floor(i / 7) % 7);
-            const c = 1 + (Math.floor(i / 49) % 5);
-            const ans = a * b - c;
-            addQ('math', `${a}×${b} の こたえから ${c} を ひいた かずは？`, ans, makeNumChoices(ans, 4));
-          } else if (level === 4) {
-            const a = 3 + (i % 8);
-            const b = 2 + (Math.floor(i / 8) % 8);
-            const ans = a * b;
-            addQ('math', `1まい ${a}えんの ${it1}を ${b}まい かうと、ぜんぶで なんえん？`, `${ans}えん`, makeUnitChoices(ans, 'えん'));
+      if (wantMath) {
+        if (age === '8') {
+          const a = 2 + (i % 8);
+          const b = 2 + (Math.floor(i / 8) % 8);
+          const c = 1 + (Math.floor(i / 64) % 7);
+          const f = foods[i % foods.length];
+          const g = goods[i % goods.length];
+          const mIdx = (level + i) % 5;
+          if (mIdx === 0) {
+            addQ(`kuku_${a}`, 'math', `${a}×${b} は いくつ？`, a * b, makeNumChoices(a * b, 4), true);
+          } else if (mIdx === 1) {
+            addQ(`bag_${a}_${b}`, 'math', `${f}が ${a}こずつ はいった ふくろが ${b}つ。ぜんぶで いくつ？`, `${a*b}こ`, makeUnitChoices(a * b, 'こ'), true);
+          } else if (mIdx === 2) {
+            addQ(`mulsub_${a}`, 'math', `${a}×${b} の こたえから ${c} を ひいた かずは？`, a * b - c, makeNumChoices(a * b - c, 4), true);
+          } else if (mIdx === 3) {
+            const p = (a + 1) * 10;
+            addQ(`price_${b}`, 'math', `1こ ${p}えんの ${g}を ${b}こ かうと、なんえん？`, `${p*b}えん`, makeUnitChoices(p * b, 'えん'), true);
           } else {
-            const a = 2 + (i % 8);
-            const b = 2 + (Math.floor(i / 8) % 8);
-            const c = 1 + (Math.floor(i / 64) % 6);
-            const ans = a * b + c;
-            addQ('math', `${a}こずつ ${b}くみ くばって、まだ ${c}こ あまった。はじめは なんこ？`, `${ans}こ`, makeUnitChoices(ans, 'こ'));
+            addQ(`rem_${a}`, 'math', `${a}こずつ ${b}くみ くばって、まだ ${c}こ あまった。はじめは なんこ？`, `${a*b+c}こ`, makeUnitChoices(a * b + c, 'こ'), true);
           }
         } else {
-          if (level === 1) {
-            addQ('jp', `${n1}は ${it1}を たべました。たべたのは だれ？`, n1, [n1, n2, it1, an1]);
-          } else if (level === 2) {
-            if (it1 !== it2 && it2 !== it3 && it1 !== it3) {
-              // 候補を問題文に明記し、「わからない」を排除して論理的に一意にする
-              addQ('jp', `「${it1}・${it2}・${it3}」から えらびました。${it1}では なく、${it2}でも ない。えらんだのは どれ？`, it3, [it1, it2, it3, 'ぜんぶ']);
-            }
-          } else if (level === 3) {
-            if (n1 !== n2) {
-              addQ('jp', `${n1}は ${it1}を もって おらず、${it2}だけ もって います。もって いるのは？`, it2, [it2, it1, 'りょうほう', 'どちらもなし']);
-            }
-          } else if (level === 4) {
-            if (n1 !== n2) {
-              addQ('jp', `${n1}より ${n2}の ほうが はやく はしりました。おそかったのは だれ？`, n1, [n1, n2, 'おなじ', 'ふたりとも']);
-            }
+          const a = 1 + (i % 7);
+          const b = 1 + (Math.floor(i / 7) % 6);
+          const f = foods[i % foods.length];
+          const an = animals[i % animals.length];
+          const mIdx = (level + i) % 4;
+          if (mIdx === 0) {
+            addQ(`add5_${a}_${b}`, 'math', `${f}が ${a}こ、もう ${b}こ。ぜんぶで いくつ？`, `${a+b}こ`, makeUnitChoices(a + b, 'こ'), true);
+          } else if (mIdx === 1) {
+            addQ(`anadd5_${a}_${b}`, 'math', `${an}が ${a}ひき、あとから ${b}ひき きた。ぜんぶで なんびき？`, `${a+b}ひき`, makeUnitChoices(a + b, 'ひき'), true);
+          } else if (mIdx === 2) {
+            const big = Math.max(a, b) + 2, sm = Math.min(a, b);
+            addQ(`sub5_${big}_${sm}`, 'math', `${f}が ${big}こ。${sm}こ たべると のこりは いくつ？`, `${big-sm}こ`, makeUnitChoices(big - sm, 'こ'), true);
           } else {
-            if (n1 !== n2 && it1 !== it2) {
-              addQ('jp', `「${n1}が かったら ${an1}、まけたら ${it1}」で、${n1}は まけませんでした。もらうのは？`, an1, [an1, it1, 'りょうほう', 'もらえない']);
-            }
+            const big = Math.max(a, b) + 3, sm = Math.min(a, b);
+            addQ(`ansub5_${big}_${sm}`, 'math', `${an}が ${big}ひき。${sm}ひき かえると のこりは なんびき？`, `${big-sm}ひき`, makeUnitChoices(big - sm, 'ひき'), true);
           }
         }
       } else {
-        // 5さいむけ（8さいむけとは完全に別プール）
-        if (wantMath) {
-          if (level === 1) {
-            const a = 1 + (i % 5);
-            const b = 1 + (Math.floor(i / 5) % 4);
-            addQ('math', `${it1}が ${a}こ、もう ${b}こ。ぜんぶで いくつ？`, `${a+b}こ`, makeUnitChoices(a+b, 'こ'));
-          } else if (level === 2) {
-            const a = 1 + (i % 6);
-            const b = 1 + (Math.floor(i / 6) % 5);
-            addQ('math', `${an1}が ${a}ひき、あとから ${b}ひき きた。ぜんぶで なんびき？`, `${a+b}ひき`, makeUnitChoices(a+b, 'ひき'));
-          } else if (level === 3) {
-            const sm = 1 + (i % 4);
-            const big = sm + 1 + (Math.floor(i / 4) % 5);
-            addQ('math', `${an1}が ${big}ひき。${sm}ひき かえると のこりは なんびき？`, `${big-sm}ひき`, makeUnitChoices(big-sm, 'ひき'));
-          } else if (level === 4) {
-            const a = 2 + (i % 6);
-            const b = 1 + (Math.floor(i / 6) % 6);
-            addQ('math', `${col1}い ${it1}が ${a}こ、${col2}いのが ${b}こ。あわせて いくつ？`, `${a+b}こ`, makeUnitChoices(a+b, 'こ'));
-          } else {
-            const sm = 1 + (i % 5);
-            const big = sm + 1 + (Math.floor(i / 5) % 6);
-            addQ('math', `${it1}が ${big}こ。${sm}こ たべると のこりは いくつ？`, `${big-sm}こ`, makeUnitChoices(big-sm, 'こ'));
-          }
-        } else {
-          if (level === 1) {
-            addQ('jp', `「${n1}の ${it1}」の さいしょの もじは なあに？`, it1[0], [it1[0], an1[0], n1[0], 'ん']);
-          } else if (level === 2) {
-            if (it1 !== it2 && it2 !== it3 && it1 !== it3) {
-              addQ('jp', `「${it1}・${it2}・${it3}」の なかから えらんだよ。${it1}でも ${it2}でも ない。どれ？`, it3, [it1, it2, it3]);
-            }
-          } else if (level === 3) {
-            addQ('jp', `${n1}は ${an1}が すきです。すきな どうぶつは？`, an1, [an1, an2, it1, n1]);
-          } else if (level === 4) {
-            if (it1 !== it2) {
-              addQ('jp', `${n1}は ${it1}では なく、${it2}を えらびました。えらんだのは？`, it2, [it2, it1, an1, n1]);
-            }
-          } else {
-            if (an1 !== an2) {
-              addQ('jp', `「${an1}と ${an2}」の うち、${col1}い ぼうしは ${an1}です。${col1}い ぼうしは だれ？`, an1, [an1, an2, n1, it1]);
-            }
-          }
-        }
+        const fn = jpList[i % jpList.length];
+        const [pk, q, ans, ch] = fn(i);
+        addQ(pk, 'jp', q, ans, ch, false);
       }
     }
 
-    // 万一 target にわずかに足りない場合のフォールバック（完全に一意な計算問題で補完）
+    // 万一 target に満たない場合は、一意な算数問題で確実に target 件まで補完
     let extra = 1;
     while (pool.length < target) {
       const a = 2 + (extra % 9);
       const b = 1 + (Math.floor(extra / 9) % 9);
+      const c = 1 + (Math.floor(extra / 81) % 9);
       const q = age === '8'
-        ? `${a}×${b} に ${extra} を たすと いくつ？`
-        : `${a} と ${b} と ${extra} を あわせると？`;
-      const ans = age === '8' ? a * b + extra : a + b + extra;
-      addQ('math', q, ans, makeNumChoices(ans, 4));
+        ? `${a}×${b} に ${c} を たすと いくつ？`
+        : `${a} と ${b} と ${c} を あわせると いくつ？`;
+      const ans = age === '8' ? a * b + c : a + b + c;
+      addQ(`extra_${extra}`, 'math', q, ans, makeNumChoices(ans, 4), true);
       extra++;
     }
     return pool;
@@ -1051,7 +1051,6 @@
       w: Math.random() * (p.clears[item.id] ? 0.5 : 1.5) * (p.weights[item.id] || 1)
     })).sort((a,b) => b.w - a.w);
 
-    // 1回の出題内で同じ問題文が出ないよう二重チェック
     const picked = [];
     const usedQ = new Set();
     for (const s of scored) {
@@ -1164,6 +1163,7 @@
 
   window.openCalendar = function() {
     playSe('tap');
+    document.getElementById('calMsg').classList.add('hidden');
     renderCalendar();
     showView('viewCalendar');
   };
@@ -1171,6 +1171,7 @@
     calMonth += delta;
     if (calMonth < 0) { calMonth = 11; calYear--; }
     if (calMonth > 11) { calMonth = 0; calYear++; }
+    document.getElementById('calMsg').classList.add('hidden');
     renderCalendar();
   };
   function renderCalendar() {
@@ -1194,19 +1195,30 @@
     for (let day = 1; day <= lastDay; day++) {
       const key = `${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
       const info = p.days[key];
+      const isToday = (key === tk);
       const cell = document.createElement('div');
-      cell.className = 'cal-day' + (key === tk ? ' today' : '');
-      cell.onclick = () => openStickerModal(key, day);
+      cell.className = 'cal-day' + (isToday ? ' today' : '');
+      cell.onclick = () => {
+        if (!isToday) {
+          const msg = document.getElementById('calMsg');
+          msg.textContent = 'シールが はれるのは きょうの ひづけ だけだよ！';
+          msg.classList.remove('hidden');
+          return;
+        }
+        document.getElementById('calMsg').classList.add('hidden');
+        openStickerModal(key, day);
+      };
       cell.innerHTML = `<span>${day}</span><span class="cal-sticker">${info && info.sticker ? info.sticker : ''}</span>`;
       grid.appendChild(cell);
     }
   }
 
-  // Sticker Picker Modal
+  // Sticker Picker Modal (today only)
   function openStickerModal(key, day) {
+    if (key !== todayKey()) return;
     playSe('tap');
     selectedDateKey = key;
-    document.getElementById('stickerModalTitle').textContent = `${calMonth+1}月${day}日の シールを えらぼう！`;
+    document.getElementById('stickerModalTitle').textContent = `${calMonth+1}月${day}日（きょう）の シールを えらぼう！`;
     const grid = document.getElementById('stickerGrid');
     grid.innerHTML = '';
     STICKERS.forEach(st => {
@@ -1219,7 +1231,7 @@
     document.getElementById('stickerModal').classList.remove('hidden');
   }
   window.applySticker = function(st) {
-    if (!selectedDateKey) return;
+    if (!selectedDateKey || selectedDateKey !== todayKey()) return;
     const p = getProfile();
     if (!p.days[selectedDateKey]) p.days[selectedDateKey] = { pts: 0, sticker: '' };
     p.days[selectedDateKey].sticker = st;
