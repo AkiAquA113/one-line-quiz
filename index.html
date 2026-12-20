@@ -762,7 +762,6 @@
     updateAudioButtons();
     if (data.se) playSe('tap');
   };
-  // Unlock audio on first tap anywhere
   document.addEventListener('pointerdown', function onFirstTap() {
     if (data.bgm) startBgmLoop();
     document.removeEventListener('pointerdown', onFirstTap);
@@ -808,95 +807,164 @@
     return Object.keys(profile.days).reduce((acc, k) => acc + (k.startsWith(prefix) ? (profile.days[k].pts || 0) : 0), 0);
   }
 
-  // Deterministic lightweight pool generator (480 per age = 960 total)
+  // Unique & logically valid pool generator (480 per age = 960 total, zero duplicate question texts)
   function buildLevelPool(age, level) {
     const meta = LEVEL_META.find(l => l.id === level);
-    const total = meta.count;
+    const target = meta.count;
     const pool = [];
-    const names = ['あおい','ひなた','りく','めい','そら','ゆい','はると','さくら'];
-    const items = ['りんご','みかん','いちご','あめ','クッキー','えんぴつ','ノート','シール'];
-    const animals = ['うさぎ','ねこ','いぬ','パンダ','くま','ペンギン'];
+    const seenQ = new Set();
 
-    for (let i = 0; i < total; i++) {
-      const id = `${age}-${level}-${i}`;
-      const isMath = (i % 2 === 0);
+    const names = ['あおい','ひなた','りく','めい','そら','ゆい','はると','さくら','みなと','こはる','れん','ほのか','あやね','けんた','ゆめ','たくみ'];
+    const items = ['りんご','みかん','いちご','ばなな','メロン','ぶどう','あめ','クッキー','ケーキ','えんぴつ','ノート','シール','けしごむ','カード'];
+    const animals = ['うさぎ','ねこ','いぬ','パンダ','くま','ペンギン','きりん','ぞう','コアラ','りす','かえる','ひよこ'];
+    const colors = ['あか','あお','きいろ','みどり','ピンク','むらさき'];
+
+    function addQ(type, q, ans, choices) {
+      if (seenQ.has(q)) return false;
+      const uniqChoices = [];
+      const cSet = new Set();
+      for (const c of choices) {
+        const s = String(c);
+        if (!cSet.has(s)) { cSet.add(s); uniqChoices.push(s); }
+      }
+      if (!cSet.has(String(ans))) uniqChoices[0] = String(ans);
+      seenQ.add(q);
+      const id = `${age}-${level}-${pool.length}`;
+      pool.push({ id, type, q, ans: String(ans), choices: shuffle(uniqChoices) });
+      return true;
+    }
+
+    let seed = 0;
+    while (pool.length < target && seed < 5000) {
+      const i = seed++;
+      const wantMath = (pool.length % 2 === 0);
       const n1 = names[i % names.length];
-      const n2 = names[(i + 3) % names.length];
-      const it = items[(i + level) % items.length];
-      const an = animals[(i + level) % animals.length];
+      const n2 = names[(i + 1 + (Math.floor(i / names.length) % (names.length - 1))) % names.length];
+      const it1 = items[i % items.length];
+      const it2 = items[(i + 3) % items.length];
+      const it3 = items[(i + 6) % items.length];
+      const an1 = animals[i % animals.length];
+      const an2 = animals[(i + 2) % animals.length];
+      const col1 = colors[i % colors.length];
+      const col2 = colors[(i + 2) % colors.length];
 
       if (age === '8') {
-        if (isMath) {
+        if (wantMath) {
           if (level === 1) {
-            const a = 2 + (i % 8), b = 2 + ((i * 3) % 8);
-            const ans = a * b;
-            pool.push({ id, type: 'math', q: `${a}×${b} は いくつ？`, ans: String(ans), choices: makeNumChoices(ans, 4) });
+            const a = 2 + (i % 8);
+            const b = 2 + (Math.floor(i / 8) % 8);
+            addQ('math', `${a}×${b} は いくつ？`, a * b, makeNumChoices(a * b, 4));
           } else if (level === 2) {
-            const a = 3 + (i % 7), b = 2 + (i % 5);
+            const a = 2 + (i % 8);
+            const b = 2 + (Math.floor(i / 8) % 8);
             const ans = a * b;
-            pool.push({ id, type: 'math', q: `${it}が ${a}こはいった ふくろが ${b}つ。ぜんぶで いくつ？`, ans: `${ans}こ`, choices: makeUnitChoices(ans, 'こ') });
+            addQ('math', `${it1}が ${a}こはいった ふくろが ${b}つ。ぜんぶで いくつ？`, `${ans}こ`, makeUnitChoices(ans, 'こ'));
           } else if (level === 3) {
-            const a = 2 + (i % 6), b = 3 + (i % 5), c = 1 + (i % 3);
+            const a = 2 + (i % 7);
+            const b = 2 + (Math.floor(i / 7) % 7);
+            const c = 1 + (Math.floor(i / 49) % 5);
             const ans = a * b - c;
-            pool.push({ id, type: 'math', q: `${a}×${b} の こたえから ${c} を ひいた かずは？`, ans: String(ans), choices: makeNumChoices(ans, 4) });
+            addQ('math', `${a}×${b} の こたえから ${c} を ひいた かずは？`, ans, makeNumChoices(ans, 4));
           } else if (level === 4) {
-            const a = 6 + (i % 4), b = 4 + ((i*2) % 6);
+            const a = 3 + (i % 8);
+            const b = 2 + (Math.floor(i / 8) % 8);
             const ans = a * b;
-            pool.push({ id, type: 'math', q: `1まい ${a}えんの ${it}を ${b}まい かうと、ぜんぶで なんえん？`, ans: `${ans}えん`, choices: makeUnitChoices(ans, 'えん') });
+            addQ('math', `1まい ${a}えんの ${it1}を ${b}まい かうと、ぜんぶで なんえん？`, `${ans}えん`, makeUnitChoices(ans, 'えん'));
           } else {
-            const a = 4 + (i % 6), b = 5 + (i % 5), c = 2 + (i % 4);
+            const a = 2 + (i % 8);
+            const b = 2 + (Math.floor(i / 8) % 8);
+            const c = 1 + (Math.floor(i / 64) % 6);
             const ans = a * b + c;
-            pool.push({ id, type: 'math', q: `${a}こずつ ${b}くみ くばって、まだ ${c}こ あまった。はじめは なんこ？`, ans: `${ans}こ`, choices: makeUnitChoices(ans, 'こ') });
+            addQ('math', `${a}こずつ ${b}くみ くばって、まだ ${c}こ あまった。はじめは なんこ？`, `${ans}こ`, makeUnitChoices(ans, 'こ'));
           }
         } else {
           if (level === 1) {
-            const q = `${n1}は ${it}を たべました。たべたのは だれ？`;
-            pool.push({ id, type: 'jp', q, ans: n1, choices: shuffle([n1, n2, it, an]) });
+            addQ('jp', `${n1}は ${it1}を たべました。たべたのは だれ？`, n1, [n1, n2, it1, an1]);
           } else if (level === 2) {
-            const q = `${n1}ではなく、${n2}が ${an}を かきました。かいたのは だれ？`;
-            pool.push({ id, type: 'jp', q, ans: n2, choices: shuffle([n1, n2, an, 'ふたりとも']) });
+            if (it1 !== it2 && it2 !== it3 && it1 !== it3) {
+              // 候補を問題文に明記し、「わからない」を排除して論理的に一意にする
+              addQ('jp', `「${it1}・${it2}・${it3}」から えらびました。${it1}では なく、${it2}でも ない。えらんだのは どれ？`, it3, [it1, it2, it3, 'ぜんぶ']);
+            }
           } else if (level === 3) {
-            const q = `${n1}は あめを もって いないで、${it}だけ もって います。もって いるのは？`;
-            pool.push({ id, type: 'jp', q, ans: it, choices: shuffle([it, 'あめ', 'りょうほう', 'どちらもなし']) });
+            if (n1 !== n2) {
+              addQ('jp', `${n1}は ${it1}を もって おらず、${it2}だけ もって います。もって いるのは？`, it2, [it2, it1, 'りょうほう', 'どちらもなし']);
+            }
           } else if (level === 4) {
-            const q = `${n1}より ${n2}の ほうが はやく はしりました。おそかったのは だれ？`;
-            pool.push({ id, type: 'jp', q, ans: n1, choices: shuffle([n1, n2, 'おなじ', 'わからない']) });
+            if (n1 !== n2) {
+              addQ('jp', `${n1}より ${n2}の ほうが はやく はしりました。おそかったのは だれ？`, n1, [n1, n2, 'おなじ', 'ふたりとも']);
+            }
           } else {
-            const q = `「${n1}が かったら ${an}、まけたら ${it}」で、${n1}は まけなかった。もらうのは？`;
-            pool.push({ id, type: 'jp', q, ans: an, choices: shuffle([an, it, 'りょうほう', 'もらえない']) });
+            if (n1 !== n2 && it1 !== it2) {
+              addQ('jp', `「${n1}が かったら ${an1}、まけたら ${it1}」で、${n1}は まけませんでした。もらうのは？`, an1, [an1, it1, 'りょうほう', 'もらえない']);
+            }
           }
         }
       } else {
-        if (isMath) {
-          const maxA = level + 3;
-          const a = 1 + (i % maxA);
-          const b = 1 + ((i * 2) % Math.min(4, level + 1));
-          if (level <= 2) {
-            const ans = a + b;
-            pool.push({ id, type: 'math', q: `${it}が ${a}こ、もう ${b}こ。ぜんぶで いくつ？`, ans: `${ans}こ`, choices: makeUnitChoices(ans, 'こ') });
+        // 5さいむけ（8さいむけとは完全に別プール）
+        if (wantMath) {
+          if (level === 1) {
+            const a = 1 + (i % 5);
+            const b = 1 + (Math.floor(i / 5) % 4);
+            addQ('math', `${it1}が ${a}こ、もう ${b}こ。ぜんぶで いくつ？`, `${a+b}こ`, makeUnitChoices(a+b, 'こ'));
+          } else if (level === 2) {
+            const a = 1 + (i % 6);
+            const b = 1 + (Math.floor(i / 6) % 5);
+            addQ('math', `${an1}が ${a}ひき、あとから ${b}ひき きた。ぜんぶで なんびき？`, `${a+b}ひき`, makeUnitChoices(a+b, 'ひき'));
+          } else if (level === 3) {
+            const sm = 1 + (i % 4);
+            const big = sm + 1 + (Math.floor(i / 4) % 5);
+            addQ('math', `${an1}が ${big}ひき。${sm}ひき かえると のこりは なんびき？`, `${big-sm}ひき`, makeUnitChoices(big-sm, 'ひき'));
+          } else if (level === 4) {
+            const a = 2 + (i % 6);
+            const b = 1 + (Math.floor(i / 6) % 6);
+            addQ('math', `${col1}い ${it1}が ${a}こ、${col2}いのが ${b}こ。あわせて いくつ？`, `${a+b}こ`, makeUnitChoices(a+b, 'こ'));
           } else {
-            const big = Math.max(a, b) + 2;
-            const sm = Math.min(a, b);
-            const ans = big - sm;
-            pool.push({ id, type: 'math', q: `${an}が ${big}ひき。${sm}ひき かえると のこりは なんびき？`, ans: `${ans}ひき`, choices: makeUnitChoices(ans, 'ひき') });
+            const sm = 1 + (i % 5);
+            const big = sm + 1 + (Math.floor(i / 5) % 6);
+            addQ('math', `${it1}が ${big}こ。${sm}こ たべると のこりは いくつ？`, `${big-sm}こ`, makeUnitChoices(big-sm, 'こ'));
           }
         } else {
-          if (level <= 2) {
-            pool.push({ id, type: 'jp', q: `「${it}」の さいしょの もじは なあに？`, ans: it[0], choices: shuffle([it[0], an[0], n1[0], 'ん'].filter((v,idx,arr)=>arr.indexOf(v)===idx)) });
+          if (level === 1) {
+            addQ('jp', `「${n1}の ${it1}」の さいしょの もじは なあに？`, it1[0], [it1[0], an1[0], n1[0], 'ん']);
+          } else if (level === 2) {
+            if (it1 !== it2 && it2 !== it3 && it1 !== it3) {
+              addQ('jp', `「${it1}・${it2}・${it3}」の なかから えらんだよ。${it1}でも ${it2}でも ない。どれ？`, it3, [it1, it2, it3]);
+            }
           } else if (level === 3) {
-            pool.push({ id, type: 'jp', q: `${n1}は ${an}が すきです。すきな どうぶつは？`, ans: an, choices: shuffle([an, n1, it, 'くも']) });
+            addQ('jp', `${n1}は ${an1}が すきです。すきな どうぶつは？`, an1, [an1, an2, it1, n1]);
+          } else if (level === 4) {
+            if (it1 !== it2) {
+              addQ('jp', `${n1}は ${it1}では なく、${it2}を えらびました。えらんだのは？`, it2, [it2, it1, an1, n1]);
+            }
           } else {
-            pool.push({ id, type: 'jp', q: `${n1}は ${it}では なく ${an}を えらびました。えらんだのは？`, ans: an, choices: shuffle([an, it, n1, 'なし']) });
+            if (an1 !== an2) {
+              addQ('jp', `「${an1}と ${an2}」の うち、${col1}い ぼうしは ${an1}です。${col1}い ぼうしは だれ？`, an1, [an1, an2, n1, it1]);
+            }
           }
         }
       }
+    }
+
+    // 万一 target にわずかに足りない場合のフォールバック（完全に一意な計算問題で補完）
+    let extra = 1;
+    while (pool.length < target) {
+      const a = 2 + (extra % 9);
+      const b = 1 + (Math.floor(extra / 9) % 9);
+      const q = age === '8'
+        ? `${a}×${b} に ${extra} を たすと いくつ？`
+        : `${a} と ${b} と ${extra} を あわせると？`;
+      const ans = age === '8' ? a * b + extra : a + b + extra;
+      addQ('math', q, ans, makeNumChoices(ans, 4));
+      extra++;
     }
     return pool;
   }
 
   function makeNumChoices(ans, n) {
     const set = new Set([ans]);
-    while (set.size < n) {
+    let tries = 0;
+    while (set.size < n && tries < 50) {
+      tries++;
       const diff = (Math.floor(Math.random()*5)+1) * (Math.random()<0.5?1:-1);
       const cand = Math.max(0, ans + diff);
       set.add(cand);
@@ -982,7 +1050,17 @@
       item,
       w: Math.random() * (p.clears[item.id] ? 0.5 : 1.5) * (p.weights[item.id] || 1)
     })).sort((a,b) => b.w - a.w);
-    sessionQs = scored.slice(0, Math.min(data.count, pool.length)).map(s => s.item);
+
+    // 1回の出題内で同じ問題文が出ないよう二重チェック
+    const picked = [];
+    const usedQ = new Set();
+    for (const s of scored) {
+      if (usedQ.has(s.item.q)) continue;
+      usedQ.add(s.item.q);
+      picked.push(s.item);
+      if (picked.length >= Math.min(data.count, pool.length)) break;
+    }
+    sessionQs = picked;
     qIndex = 0; score = 0;
     showView('viewQuiz');
     renderQuestion();
@@ -1056,7 +1134,6 @@
     let gained = 0;
     let msgs = [];
 
-    // 1日1回まで（どの難易度でも初回のみポイント付与）
     if (isFirstToday) {
       if (!p.days[tk]) p.days[tk] = { pts: 0, sticker: STICKERS[Math.floor(Math.random()*STICKERS.length)] };
       gained += 1; msgs.push('きょうの 1てん');
