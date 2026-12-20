@@ -418,6 +418,13 @@
     color: var(--text);
     margin-top: 2px;
   }
+  .cal-hint {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
   .cal-grid {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
@@ -431,7 +438,7 @@
     padding: 4px 0;
   }
   .cal-day {
-    min-height: 44px;
+    min-height: 48px;
     border-radius: 10px;
     background: #f7f4fb;
     padding: 3px 2px;
@@ -441,14 +448,39 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .cal-day:active {
+    background: #ede4f7;
   }
   .cal-day.today {
     outline: 2px solid var(--pink);
     background: #fff0f6;
   }
   .cal-sticker {
-    font-size: 16px;
-    line-height: 1;
+    font-size: 18px;
+    line-height: 1.1;
+    min-height: 20px;
+  }
+  /* Sticker Picker */
+  .sticker-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin: 10px 0 12px;
+  }
+  .sticker-pick-btn {
+    border: 2px solid #f0e8f5;
+    background: #faf7ff;
+    border-radius: 12px;
+    padding: 10px 0;
+    font-size: 24px;
+    cursor: pointer;
+  }
+  .sticker-pick-btn:active {
+    transform: scale(0.95);
+    background: #ffe8f3;
   }
   /* Modal */
   .modal-bg {
@@ -501,7 +533,7 @@
 <body>
 <div class="app">
   <div class="topbar">
-    <button id="bgmBtn" class="pill-btn" onclick="toggleBgm()">♪ BGM OFF</button>
+    <button id="bgmBtn" class="pill-btn on-bgm" onclick="toggleBgm()">♪ BGM ON</button>
     <button id="seBtn" class="pill-btn on-se" onclick="toggleSe()">🔊 おと ON</button>
   </div>
 
@@ -590,9 +622,20 @@
         <div class="stat-box">ごうけい<strong id="stTotalPts">0</strong>てん</div>
         <div class="stat-box">れんぞく<strong id="stStreak">0</strong>にち</div>
       </div>
+      <p class="cal-hint">ひづけを タップすると シールを はれるよ！</p>
       <div id="calGrid" class="cal-grid"></div>
       <button class="sub-btn" style="margin-top:14px;" onclick="goHome()">← もどる</button>
     </div>
+  </div>
+</div>
+
+<!-- STICKER MODAL -->
+<div id="stickerModal" class="modal-bg hidden">
+  <div class="modal">
+    <h3 id="stickerModalTitle">シールを えらぼう！</h3>
+    <div id="stickerGrid" class="sticker-grid"></div>
+    <button class="danger-btn" style="background:#ffa8c5;color:#7a1c3b;" onclick="applySticker('')">シールを はがす</button>
+    <button class="sub-btn" onclick="closeStickerModal()">とじる</button>
   </div>
 </div>
 
@@ -633,6 +676,7 @@
   const defaultData = () => ({
     age: '8',
     count: 10,
+    bgm: true,
     se: true,
     profiles: {
       '8': { totalPts: 0, days: {}, clears: {}, weights: {} },
@@ -648,11 +692,11 @@
   let qIndex = 0;
   let score = 0;
   let answered = false;
+  let selectedDateKey = null;
 
-  // Audio (lazy init on tap)
+  // Audio (safe lazy init; starts on first user gesture when bgm is ON)
   let audioCtx = null;
   let bgmTimer = null;
-  let bgmOn = false;
   let bgmStep = 0;
   const BGM_NOTES = [261.6, 329.6, 392.0, 329.6, 293.7, 349.2, 440.0, 349.2];
 
@@ -664,6 +708,20 @@
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(()=>{});
     }
+  }
+  function startBgmLoop() {
+    if (!data.bgm) return;
+    ensureAudio();
+    if (bgmTimer) return;
+    bgmTimer = setInterval(()=>{
+      if (data.bgm && audioCtx && audioCtx.state === 'running') {
+        playTone(BGM_NOTES[bgmStep % BGM_NOTES.length], 0.28, 'sine', 0.025);
+        bgmStep++;
+      }
+    }, 420);
+  }
+  function stopBgmLoop() {
+    if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
   }
   function playTone(freq, dur, type='sine', vol=0.06) {
     if (!audioCtx) return;
@@ -683,34 +741,32 @@
     else if (kind === 'ng') { playTone(220, 0.18, 'sawtooth', 0.05); }
     else if (kind === 'tap') { playTone(440, 0.05, 'sine', 0.04); }
   }
+  function updateAudioButtons() {
+    const bBtn = document.getElementById('bgmBtn');
+    bBtn.textContent = data.bgm ? '♪ BGM ON' : '♪ BGM OFF';
+    bBtn.classList.toggle('on-bgm', data.bgm);
+    const sBtn = document.getElementById('seBtn');
+    sBtn.textContent = data.se ? '🔊 おと ON' : '🔇 おと OFF';
+    sBtn.classList.toggle('on-se', data.se);
+  }
   window.toggleBgm = function() {
-    ensureAudio();
-    bgmOn = !bgmOn;
-    const btn = document.getElementById('bgmBtn');
-    if (bgmOn) {
-      btn.textContent = '♪ BGM ON';
-      btn.classList.add('on-bgm');
-      if (bgmTimer) clearInterval(bgmTimer);
-      bgmTimer = setInterval(()=>{
-        if (bgmOn && audioCtx && audioCtx.state === 'running') {
-          playTone(BGM_NOTES[bgmStep % BGM_NOTES.length], 0.28, 'sine', 0.025);
-          bgmStep++;
-        }
-      }, 420);
-    } else {
-      btn.textContent = '♪ BGM OFF';
-      btn.classList.remove('on-bgm');
-      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
-    }
+    data.bgm = !data.bgm;
+    saveData();
+    updateAudioButtons();
+    if (data.bgm) startBgmLoop();
+    else stopBgmLoop();
   };
   window.toggleSe = function() {
     data.se = !data.se;
     saveData();
-    const btn = document.getElementById('seBtn');
-    btn.textContent = data.se ? '🔊 おと ON' : '🔇 おと OFF';
-    btn.classList.toggle('on-se', data.se);
+    updateAudioButtons();
     if (data.se) playSe('tap');
   };
+  // Unlock audio on first tap anywhere
+  document.addEventListener('pointerdown', function onFirstTap() {
+    if (data.bgm) startBgmLoop();
+    document.removeEventListener('pointerdown', onFirstTap);
+  }, { passive: true });
 
   function loadData() {
     try {
@@ -811,7 +867,6 @@
           }
         }
       } else {
-        // 5-year-old pool (completely separate)
         if (isMath) {
           const maxA = level + 3;
           const a = 1 + (i % maxA);
@@ -862,6 +917,7 @@
 
   function renderHome() {
     const p = getProfile();
+    updateAudioButtons();
     document.getElementById('age8Btn').className = 'age-btn' + (data.age==='8'?' active-8':'');
     document.getElementById('age5Btn').className = 'age-btn' + (data.age==='5'?' active-5':'');
     document.getElementById('heroSub').textContent = data.age === '8'
@@ -875,10 +931,6 @@
     const mPts = calcMonthPts(p, new Date().getFullYear(), new Date().getMonth());
     const streak = calcStreak(p);
     document.getElementById('bannerStats').textContent = `こんげつ ${mPts}てん / れんぞく ${streak}にち`;
-
-    const seBtn = document.getElementById('seBtn');
-    seBtn.textContent = data.se ? '🔊 おと ON' : '🔇 おと OFF';
-    seBtn.classList.toggle('on-se', data.se);
 
     const list = document.getElementById('levelList');
     list.innerHTML = '';
@@ -926,7 +978,6 @@
     currentLevel = level;
     const pool = buildLevelPool(data.age, level);
     const p = getProfile();
-    // Weighted shuffle (prioritize lower clears / higher error weight)
     const scored = pool.map(item => ({
       item,
       w: Math.random() * (p.clears[item.id] ? 0.5 : 1.5) * (p.weights[item.id] || 1)
@@ -1005,26 +1056,25 @@
     let gained = 0;
     let msgs = [];
 
+    // 1日1回まで（どの難易度でも初回のみポイント付与）
     if (isFirstToday) {
-      gained += 1; msgs.push('きょうの 1てん');
       if (!p.days[tk]) p.days[tk] = { pts: 0, sticker: STICKERS[Math.floor(Math.random()*STICKERS.length)] };
-    }
-    if (isPerfect) {
-      gained += 1; msgs.push('まんてんボーナス +1てん');
-    }
-    p.days[tk] = p.days[tk] || { pts: 0, sticker: STICKERS[Math.floor(Math.random()*STICKERS.length)] };
-    p.days[tk].pts += gained;
+      gained += 1; msgs.push('きょうの 1てん');
+      if (isPerfect) {
+        gained += 1; msgs.push('まんてんボーナス +1てん');
+      }
+      p.days[tk].pts += gained;
 
-    const streak = calcStreak(p);
-    let streakBonus = 0;
-    if (isFirstToday && streak >= 2) {
-      streakBonus = streak >= 7 ? 3 : (streak >= 4 ? 2 : 1);
-      p.days[tk].pts += streakBonus;
-      gained += streakBonus;
-      msgs.push(`れんぞく ${streak}にちボーナス +${streakBonus}てん`);
+      const streak = calcStreak(p);
+      if (streak >= 2) {
+        const streakBonus = streak >= 7 ? 3 : (streak >= 4 ? 2 : 1);
+        p.days[tk].pts += streakBonus;
+        gained += streakBonus;
+        msgs.push(`れんぞく ${streak}にちボーナス +${streakBonus}てん`);
+      }
+      p.totalPts += gained;
+      saveData();
     }
-    p.totalPts += gained;
-    saveData();
 
     document.getElementById('resEmoji').textContent = isPerfect ? '👑' : '🎉';
     document.getElementById('resTitle').textContent = isPerfect ? 'パーフェクト！すごい！' : 'よく がんばったね！';
@@ -1069,10 +1119,42 @@
       const info = p.days[key];
       const cell = document.createElement('div');
       cell.className = 'cal-day' + (key === tk ? ' today' : '');
-      cell.innerHTML = `<span>${day}</span><span class="cal-sticker">${info && info.pts > 0 ? info.sticker : ''}</span>`;
+      cell.onclick = () => openStickerModal(key, day);
+      cell.innerHTML = `<span>${day}</span><span class="cal-sticker">${info && info.sticker ? info.sticker : ''}</span>`;
       grid.appendChild(cell);
     }
   }
+
+  // Sticker Picker Modal
+  function openStickerModal(key, day) {
+    playSe('tap');
+    selectedDateKey = key;
+    document.getElementById('stickerModalTitle').textContent = `${calMonth+1}月${day}日の シールを えらぼう！`;
+    const grid = document.getElementById('stickerGrid');
+    grid.innerHTML = '';
+    STICKERS.forEach(st => {
+      const b = document.createElement('button');
+      b.className = 'sticker-pick-btn';
+      b.textContent = st;
+      b.onclick = () => applySticker(st);
+      grid.appendChild(b);
+    });
+    document.getElementById('stickerModal').classList.remove('hidden');
+  }
+  window.applySticker = function(st) {
+    if (!selectedDateKey) return;
+    const p = getProfile();
+    if (!p.days[selectedDateKey]) p.days[selectedDateKey] = { pts: 0, sticker: '' };
+    p.days[selectedDateKey].sticker = st;
+    saveData();
+    playSe('tap');
+    closeStickerModal();
+    renderCalendar();
+  };
+  window.closeStickerModal = function() {
+    document.getElementById('stickerModal').classList.add('hidden');
+    selectedDateKey = null;
+  };
 
   // Settings Modal
   window.openSettings = function() {
